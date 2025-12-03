@@ -1,0 +1,153 @@
+import matplotlib.pyplot as plt
+import numpy as np
+
+# --- 1. Data Setup ---
+# Format: (Name, Pop_Millions, TFR_2025, Lat, Lon)
+# Expanded list to approximate Turkey's shape better
+data = [
+    # Marmara (The Heavyweights)
+    ("Istanbul", 15.66, 1.09, 41.00, 28.97),
+    ("Bursa", 3.21, 1.15, 40.18, 29.06),
+    ("Kocaeli", 2.10, 1.32, 40.85, 29.88),
+    ("Tekirdag", 1.17, 1.12, 40.98, 27.51),
+    ("Balikesir", 1.27, 1.19, 39.65, 27.88),
+    
+    # Aegean
+    ("Izmir", 4.48, 1.06, 38.42, 27.14),
+    ("Manisa", 1.48, 1.27, 38.61, 27.43),
+    ("Aydin", 1.16, 1.15, 37.84, 27.84),
+    ("Mugla", 1.07, 1.15, 37.21, 28.36),
+    
+    # Central Anatolia
+    ("Ankara", 5.80, 1.06, 39.93, 32.85),
+    ("Konya", 2.32, 1.47, 37.87, 32.48),
+    ("Kayseri", 1.44, 1.33, 38.73, 35.48),
+    ("Eskisehir", 0.91, 1.09, 39.76, 30.52),
+    ("Sivas", 0.65, 1.24, 39.75, 37.02),
+    
+    # Mediterranean
+    ("Antalya", 2.69, 1.17, 36.89, 30.71),
+    ("Adana", 2.27, 1.63, 37.00, 35.32),
+    ("Mersin", 1.94, 1.48, 36.80, 34.63),
+    ("Hatay", 1.50, 1.77, 36.20, 36.16),
+    ("K.Maras", 1.12, 1.65, 37.57, 36.94),
+    
+    # Black Sea
+    ("Samsun", 1.38, 1.22, 41.28, 36.33),
+    ("Trabzon", 0.82, 1.15, 40.80, 39.72),
+    ("Ordu", 0.77, 1.12, 40.85, 37.80),
+    ("Zonguldak", 0.59, 1.13, 41.45, 31.79),
+    
+    # East / Southeast (High Fertility)
+    ("Sanliurfa", 2.21, 3.05, 37.16, 38.79),
+    ("Gaziantep", 2.16, 1.95, 37.06, 37.38),
+    ("Diyarbakir", 1.82, 1.95, 37.91, 40.24),
+    ("Van", 1.12, 2.02, 38.50, 43.38),
+    ("Mardin", 0.89, 2.46, 37.32, 40.74),
+    ("Erzurum", 0.75, 1.46, 39.90, 41.27),
+    ("Malatya", 0.74, 1.36, 38.35, 38.30),
+    ("Batman", 0.65, 2.02, 37.88, 41.13),
+    ("Sirnak", 0.57, 2.19, 37.52, 42.46),
+    ("Agri", 0.51, 1.81, 39.72, 43.02),
+]
+
+names, pops, tfrs, lats, lons = zip(*data)
+
+# --- 2. Scaling Setup ---
+# Area of square proportional to population: Side length ~ sqrt(pop)
+# Scaling factor 'k' adjusts the overall spacing
+k = 0.5 
+sizes = np.array([np.sqrt(p) * k for p in pops]) 
+
+# Convert lat/lon to rough x/y (Mercator approximation not strictly necessary for this abstract view)
+x = np.array(lons)
+y = np.array(lats) * 1.2  # Stretch Y slightly to reduce visual flattening
+
+# --- 3. Collision Detection (The "Physics") ---
+# Iteratively push overlapping squares apart to create the "tiled" look
+iterations = 250
+n = len(data)
+
+for _ in range(iterations):
+    for i in range(n):
+        for j in range(n):
+            if i == j: continue
+            
+            dx = x[i] - x[j]
+            dy = y[i] - y[j]
+            
+            # Minimum distance required between centers (sum of half-widths)
+            # We add a small padding (0.05) for visual separation
+            min_dist_w = (sizes[i] + sizes[j]) / 2 + 0.1 
+            min_dist_h = (sizes[i] + sizes[j]) / 2 + 0.1
+
+            # Check overlap in X and Y
+            if abs(dx) < min_dist_w and abs(dy) < min_dist_h:
+                # Calculate overlap depth
+                ox = min_dist_w - abs(dx)
+                oy = min_dist_h - abs(dy)
+                
+                # Push along the axis of least overlap (easiest path out)
+                if ox < oy:
+                    shift = ox / 2 * np.sign(dx) if dx != 0 else ox/2
+                    x[i] += shift
+                    x[j] -= shift
+                else:
+                    shift = oy / 2 * np.sign(dy) if dy != 0 else oy/2
+                    y[i] += shift
+                    y[j] -= shift
+
+# --- 4. Plotting ---
+plt.figure(figsize=(14, 8))
+ax = plt.gca()
+
+# Draw squares
+# We use errorbar or manual rectangles to get true squares in data units, 
+# but scatter(marker='s') is easier. However, scatter size is area in points^2.
+# To match our simulation, we manually draw Rectangles.
+from matplotlib.patches import Rectangle
+import matplotlib.cm as cm
+import matplotlib.colors as mcolors
+
+# Colormap
+cmap = cm.GnBu
+norm = mcolors.Normalize(vmin=1.0, vmax=3.0)
+
+for i in range(n):
+    # (x, y) is center, Rectangle takes (bottom-left)
+    # sizes[i] is the full width of the square in our logic? 
+    # In logic above: sizes was proportional to sqrt(pop).
+    # Let's treat sizes[i] as the WIDTH.
+    
+    color = cmap(norm(tfrs[i]))
+    
+    # Draw Rectangle
+    rect = Rectangle(
+        (x[i] - sizes[i]/2, y[i] - sizes[i]/2), 
+        sizes[i], sizes[i], 
+        facecolor=color, edgecolor='white', linewidth=1
+    )
+    ax.add_patch(rect)
+    
+    # Label
+    # Only label if box is big enough or if it's an outlier
+    if sizes[i] > 0.4 or tfrs[i] > 2.0: 
+        label_text = f"{names[i]}\n{tfrs[i]}"
+        # Dynamic font size
+        fs = 7 + sizes[i]*2 
+        ax.text(x[i], y[i], label_text, ha='center', va='center', 
+                fontsize=fs, fontweight='bold', color='black' if tfrs[i] < 2.0 else 'white')
+
+# Adjust plot limits
+plt.xlim(min(x)-1, max(x)+1)
+plt.ylim(min(y)-1, max(y)+1)
+plt.axis('off')
+
+# Colorbar
+sm = plt.cm.ScalarMappable(cmap=cmap, norm=norm)
+sm.set_array([])
+cbar = plt.colorbar(sm, ax=ax, fraction=0.03, pad=0.04)
+cbar.set_label('Total Fertility Rate (Jan-Jul 2025)')
+
+plt.title('Population-Weighted Cartogram (Demers Style)\nSquare Size = Population | Color = TFR', fontsize=16)
+plt.show()
